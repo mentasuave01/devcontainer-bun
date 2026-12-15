@@ -28,5 +28,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends build-essential
 FROM base AS slim
 COPY --link --from=bun /usr/local/bin/bun /usr/local/bin/docker-entrypoint.sh /usr/local/bin/
 
+# Runtime isolation is enforced by secure-run.sh, not by the image alone.
+FROM slim AS secure
+ENV HOME=/work TMPDIR=/work
+WORKDIR /work
+USER 1000:1000
+ENTRYPOINT ["/bin/sh", "-c"]
+CMD ["echo 'Use secure-run.sh inside a disposable offline VM.' >&2; exit 64"]
+
 FROM native AS full
 COPY --link --from=bun /usr/local/bin/bun /usr/local/bin/docker-entrypoint.sh /usr/local/bin/
