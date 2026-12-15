@@ -1,29 +1,33 @@
 ARG VARIANT=latest
-# Get latest Bun from docker Hub
-FROM oven/bun:${VARIANT}
+FROM oven/bun:${VARIANT} AS bun
 
-# Install required system packages
-RUN apt-get update && apt-get install -y \
-    curl \
-    git \
-    python3 \
-    build-essential \
-    ca-certificates \
-    && apt-get clean
+# Keep Node and the native toolchain cached across Bun updates.
+FROM node:lts-bookworm-slim AS base
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates curl git openssh-client python3 xz-utils \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupmod -n bun node \
+    && usermod -l bun -d /home/bun -m -s /bin/bash node
 
-
-# Set up nvm environment
-ENV NODE_VERSION lts/*
-
-# Install nvm
-RUN rm /bin/sh && ln -s /bin/bash /bin/sh
-RUN curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash
-
-
-# install Node.js
-RUN source ~/.nvm/nvm.sh && nvm i --lts
-
-# Change the shell prompt
-ENV PS1="bun:\\w# "
+# Use the bundled Node by default. nvm can install and switch versions in Bash.
+ARG NVM_VERSION=v0.42.0
+ENV NVM_DIR=/root/.nvm BUN_INSTALL_BIN=/usr/local/bin
+RUN mkdir -p "$NVM_DIR" \
+    && curl -fsSL --retry 3 "https://raw.githubusercontent.com/nvm-sh/nvm/${NVM_VERSION}/nvm.sh" -o "$NVM_DIR/nvm.sh" \
+    && echo '. "$NVM_DIR/nvm.sh"' >> /root/.bashrc
 
 WORKDIR /com.docker.devenvironments.code/
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
+CMD ["/usr/local/bin/bun"]
+
+FROM base AS native
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+FROM base AS slim
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/docker-entrypoint.sh /usr/local/bin/
+RUN ln -s bun /usr/local/bin/bunx
+
+FROM native AS full
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/docker-entrypoint.sh /usr/local/bin/
+RUN ln -s bun /usr/local/bin/bunx

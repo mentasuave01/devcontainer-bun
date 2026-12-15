@@ -1,0 +1,45 @@
+name: Check dev container
+on:
+  push:
+    branches: [perf/slim-bun]
+  pull_request:
+    paths:
+      - .devcontainer/Dockerfile
+      - .github/workflows/check.yaml
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test both targets
+        run: |
+          for target in full slim; do
+            time docker build --target "$target" -t "$target" .devcontainer
+            docker image inspect "$target" --format '{{.Size}}'
+            docker run --rm "$target" bun --version
+            docker run --rm "$target" bash -ec '
+              bunx --version || test -x /usr/local/bin/bunx
+              node -p process.version
+              python3 --version
+              git --version
+              test -z "$(ls -A /var/lib/apt/lists)"
+            '
+            docker run --rm "$target" bash -ic 'nvm --version && nvm use system'
+          done
+          docker run --rm full bash -ec 'make --version && g++ --version'
+          docker run --rm slim bash -ec '! command -v g++'
+      - name: Measure original
+        if: always()
+        run: |
+          git fetch --depth=1 origin main
+          git show FETCH_HEAD:.devcontainer/Dockerfile > /tmp/original
+          time docker build -f /tmp/original -t original .devcontainer
+          docker image inspect original --format '{{.Size}}'
