@@ -4,6 +4,8 @@
 
 [Latest release](https://github.com/mentasuave01/devcontainer-bun/releases/latest) · [Download Compose for the latest release](https://github.com/mentasuave01/devcontainer-bun/releases/latest/download/compose-dev.yaml)
 
+> **Suspicious code?** Use the [offline runner in a disposable Linux VM](SECURE.md). The standard Compose file shares the Docker socket. The VS Code workflow and commands below are for trusted projects.
+
 Run the current full image in your project directory. Use `latest-slim` to skip the compiler toolchain.
 
 ```sh
@@ -16,12 +18,14 @@ Open the repository in VS Code with Docker and the [Dev Containers extension](ht
 
 ## Choose an image
 
-Both targets include Bun, bunx, Node.js LTS, nvm, Python 3, Git, SSH and curl. They support Linux on AMD64 and ARM64.
+The full and slim targets include Bun, bunx, Node.js LTS, nvm, Python 3, Git, SSH and curl. They support Linux on AMD64 and ARM64.
 
 | Docker target | Use it when | Release tag |
 | --- | --- | --- |
 | `full` (default) | Dependencies need a C or C++ compiler, Make or node-gyp | `latest`, `<version>` |
 | `slim` | Dependencies are JavaScript, TypeScript or ship compatible prebuilt binaries | `latest-slim`, `<version>-slim` |
+
+The separate `secure` target ships as `latest-secure` and `<version>-secure`. Use [secure-run.sh](secure-run.sh) for its runtime restrictions. Do not open suspicious projects in VS Code or mount them into Docker.
 
 For the smaller image, set `build.target` to `"slim"` in [devcontainer.json](.devcontainer/devcontainer.json) and run **Dev Containers: Rebuild Container**. If a package needs to compile native code, switch back to `"full"`.
 

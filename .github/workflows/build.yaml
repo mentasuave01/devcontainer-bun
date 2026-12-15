@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - .devcontainer/Dockerfile
+      - .devcontainer/secure.py
+      - secure-run.sh
       - .github/workflows/build.yaml
   schedule:
     - cron: '17 3 * * *'
@@ -64,6 +66,8 @@ jobs:
             suffix: ''
           - target: slim
             suffix: '-slim'
+          - target: secure
+            suffix: '-secure'
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-qemu-action@v4
@@ -113,8 +117,29 @@ jobs:
               | contains(["amd64", "arm64"])'
           done <<< "$TAGS"
 
-  github-release:
+  verify-secure:
     needs: [release, publish]
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Test the published offline image
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          image=ghcr.io/$GITHUB_REPOSITORY
+          docker pull "$image:$VERSION-secure"
+          docker tag "$image:$VERSION-secure" "$image:latest-secure"
+          bash tests/secure.sh
+
+  github-release:
+    needs: [release, publish, verify-secure]
     if: github.ref == 'refs/heads/main' && needs.release.outputs.latest == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -139,6 +164,9 @@ jobs:
           sed -i "s|:latest$|:$VERSION|" compose-dev.yaml
           docker compose -f compose-dev.yaml config --images | grep -Fx "$image"
 
+          sed -i "s|:latest-secure$|:$VERSION-secure|" secure-run.sh
+          grep -Fx "image=$image-secure" secure-run.sh
+
           notes=$(cat <<NOTES
           [Bun $VERSION](https://github.com/oven-sh/bun/releases/tag/bun-v$VERSION) with Node.js LTS, nvm and Python 3 for Linux AMD64 and ARM64.
 
@@ -149,9 +177,11 @@ jobs:
           docker pull $GITHUB_REPOSITORY:$VERSION-slim
           \`\`\`
 
-          Both images are also available from GHCR under \`ghcr.io/$GITHUB_REPOSITORY\`.
+          Full and slim are also available from GHCR under \`ghcr.io/$GITHUB_REPOSITORY\`.
           The attached Compose file uses the full image and mounts the host Docker socket.
+
+          For suspicious code, use the attached secure-run.sh with the secure image inside a disposable offline Linux VM. See the [isolation guide](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/SECURE.md) before use.
           NOTES
           )
-          gh release create "$tag" compose-dev.yaml --target "$GITHUB_SHA" \
+          gh release create "$tag" compose-dev.yaml secure-run.sh --target "$GITHUB_SHA" \
             --title "Bun Dev Container $tag" --latest --generate-notes --notes "$notes"
