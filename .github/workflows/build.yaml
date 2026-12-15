@@ -1,116 +1,114 @@
-name: "Build bun Image"
+name: Publish Bun dev containers
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - .devcontainer/Dockerfile
+      - .github/workflows/build.yaml
+  schedule:
+    - cron: '17 3 * * *'
   workflow_dispatch:
     inputs:
       bunVersion:
-        description: "Bun Version"
-        required: true
+        description: Optional Bun version (blank selects the latest stable release)
         type: string
       setLatest:
-        description: 'Set "latest" tag'
-        required: true
+        description: Update rolling tags for the latest stable release
         type: boolean
+        default: true
 
-env:
-  GHCR_REGISTRY: ghcr.io
-  DOCKERHUB_REGISTRY: docker.io
-  IMAGE_NAME: ${{ github.repository }}
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: publish-bun
+  cancel-in-progress: false
 
 jobs:
-  build:
+  release:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      latest: ${{ steps.resolve.outputs.latest }}
+      refresh: ${{ steps.resolve.outputs.refresh }}
     steps:
-      - name: Validate Bun version
+      - id: resolve
+        name: Resolve stable Bun version
         env:
-          VERSION: ${{ inputs.bunVersion }}
-        run: '[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]'
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED: ${{ inputs.bunVersion }}
+          ROLLING: ${{ github.event_name != 'workflow_dispatch' || inputs.setLatest }}
+        run: |
+          tag=$(gh api repos/oven-sh/bun/releases/latest --jq .tag_name)
+          stable=${tag#bun-v}
+          version=${REQUESTED:-$stable}
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$ROLLING" == true && "$version" != "$stable" ]]; then
+            echo "::error::Disable setLatest to publish an older version."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "latest=$ROLLING" >> "$GITHUB_OUTPUT"
+          echo "refresh=$(date -u +%u)" >> "$GITHUB_OUTPUT"
 
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Create Docker Metadata
-        id: meta
-        uses: docker/metadata-action@v6
+  publish:
+    needs: release
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: full
+            suffix: ''
+          - target: slim
+            suffix: '-slim'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v4
         with:
-          images: |
-            ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}
-            ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}
-          flavor: |
-            latest=false
-          tags: |
-            type=semver,pattern={{major}}.{{minor}}.{{patch}},value=v${{ inputs.bunVersion }}
-            type=raw,value=latest,enable=${{ inputs.setLatest }}
-
-      - name: Create slim image metadata
-        id: slim
-        uses: docker/metadata-action@v6
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
         with:
-          images: |
-            ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}
-            ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}
-          flavor: |
-            latest=false
-            suffix=-slim,onlatest=true
-          tags: |
-            type=semver,pattern={{major}}.{{minor}}.{{patch}},value=v${{ inputs.bunVersion }}
-            type=raw,value=latest,enable=${{ inputs.setLatest }}
-
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v4
-        with:
-          registry: ${{ env.GHCR_REGISTRY }}
+          registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Log in to Docker Hub
-        uses: docker/login-action@v4
+      - uses: docker/login-action@v4
         with:
-          registry: ${{ env.DOCKERHUB_REGISTRY }}
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Build and push slim image
-        uses: docker/build-push-action@v7
+      - uses: docker/metadata-action@v6
+        id: meta
+        with:
+          images: |
+            ghcr.io/${{ github.repository }}
+            docker.io/${{ github.repository }}
+          flavor: latest=false
+          tags: |
+            type=raw,value=${{ needs.release.outputs.version }}${{ matrix.suffix }}
+            type=raw,value=latest${{ matrix.suffix }},enable=${{ needs.release.outputs.latest }}
+      - uses: docker/build-push-action@v7
         with:
           context: .devcontainer
-          target: slim
-          build-args: VARIANT=${{ inputs.bunVersion }}
+          target: ${{ matrix.target }}
+          build-args: VARIANT=${{ needs.release.outputs.version }}
           platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.slim.outputs.tags }}
-          labels: ${{ steps.slim.outputs.labels }}
-          cache-from: type=gha,scope=bun-slim
-          cache-to: type=gha,scope=bun-slim,mode=max
-
-      - name: Build and push Docker image
-        uses: docker/build-push-action@v7
-        with:
-          context: .devcontainer
-          target: full
-          cache-from: type=gha,scope=bun-full
-          cache-to: type=gha,scope=bun-full,mode=max
-          build-args: |
-            VARIANT=${{ inputs.bunVersion }}
-          platforms: |
-            linux/amd64
-            linux/arm64
+          pull: true
+          # Refresh Debian packages each Sunday, even if the base image is unchanged.
+          no-cache: ${{ github.event_name == 'schedule' && needs.release.outputs.refresh == '7' }}
+          cache-from: type=gha,scope=bun-${{ matrix.target }}
+          cache-to: type=gha,scope=bun-${{ matrix.target }},mode=max
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-
-      - name: Update compose-dev.yaml with new bun version
+      - name: Verify published platforms
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
         run: |
-          sed -i 's/devcontainer-bun:[0-9.]\+/devcontainer-bun:${{ inputs.bunVersion }}/g' compose-dev.yaml
-          git config --local user.email "github-actions[bot]@users.noreply.github.com"
-          git config --local user.name "github-actions[bot]"
-          git add compose-dev.yaml
-          git diff --cached --quiet && exit 0
-          git commit -m "chore: update compose-dev.yaml to bun ${{ inputs.bunVersion }}"
-          git push
+          while read -r image; do
+            docker buildx imagetools inspect "$image" --raw | jq -e '
+              [.manifests[].platform | select(.os == "linux") | .architecture]
+              | contains(["amd64", "arm64"])'
+          done <<< "$TAGS"

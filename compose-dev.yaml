@@ -3,7 +3,8 @@ services:
     entrypoint:
       - sleep
       - infinity
-    image: ghcr.io/mentasuave01/devcontainer-bun:1.3.11
+    image: ghcr.io/mentasuave01/devcontainer-bun:latest
+    pull_policy: always
     init: true
     volumes:
       - type: bind
