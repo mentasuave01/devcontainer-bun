@@ -32,9 +32,10 @@ COPY --link --from=bun /usr/local/bin/bun /usr/local/bin/docker-entrypoint.sh /u
 FROM slim AS secure
 ENV HOME=/work TMPDIR=/work
 WORKDIR /work
+COPY secure.py /usr/local/lib/secure.py
 USER 1000:1000
-ENTRYPOINT ["/bin/sh", "-c"]
-CMD ["echo 'Use secure-run.sh inside a disposable offline VM.' >&2; exit 64"]
+ENTRYPOINT ["/usr/bin/python3", "-I", "/usr/local/lib/secure.py"]
+CMD ["help"]
 
 FROM native AS full
 COPY --link --from=bun /usr/local/bin/bun /usr/local/bin/docker-entrypoint.sh /usr/local/bin/

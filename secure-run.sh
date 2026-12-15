@@ -30,17 +30,7 @@ cid=$("${client[@]}" create --pull never -i --init \
   --memory 512m --memory-swap 512m --cpus 1 --pids-limit 64 \
   --ulimit nofile=256:256 --ulimit core=0:0 --log-driver none \
   --tmpfs /work:rw,noexec,nosuid,nodev,size=128m,uid=1000,gid=1000,mode=0700 \
-  --workdir /work --entrypoint /bin/sh "$image" -ec '
-    umask 077
-    case "$1" in
-      tar)
-        tar --extract --file=- --no-same-owner --no-same-permissions
-        test -f ./main.ts
-        exec bun ./main.ts </dev/null ;;
-      py) cat >main.py; exec python3 -I main.py </dev/null ;;
-      *) cat >"main.$1"; exec bun "./main.$1" </dev/null ;;
-    esac
-  ' sandbox "$mode")
+  --workdir /work "$image" "$mode")
 # Bound terminal output and discard control characters. Never evaluate output.
 timeout -k 2s 30s "${client[@]}" start -ai "$cid" <"$1" 2>&1 |
   head -c 65536 | LC_ALL=C tr -cd '\011\012\040-\176'

@@ -3,12 +3,14 @@ on:
   push:
     paths:
       - .devcontainer/Dockerfile
+      - .devcontainer/secure.py
       - secure-run.sh
       - tests/secure.sh
       - .github/workflows/check.yaml
   pull_request:
     paths:
       - .devcontainer/Dockerfile
+      - .devcontainer/secure.py
       - secure-run.sh
       - tests/secure.sh
       - .github/workflows/check.yaml

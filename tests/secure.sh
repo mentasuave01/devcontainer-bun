@@ -31,3 +31,10 @@ echo 'process.exit(17)' > "$d/fail.js"
 rc=0
 bash secure-run.sh "$d/fail.js" || rc=$?
 test "$rc" = 17
+echo 'print(chr(27) + "sample")' > "$d/control.py"
+bash secure-run.sh "$d/control.py" | grep -Fx sample
+echo 'import time; time.sleep(60)' > "$d/sleep.py"
+rc=0
+bash secure-run.sh "$d/sleep.py" || rc=$?
+test "$rc" = 124
+test -z "$(docker ps -aq --filter ancestor=ghcr.io/mentasuave01/devcontainer-bun:latest-secure)"
