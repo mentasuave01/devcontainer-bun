@@ -1,7 +1,9 @@
 name: Check dev container
 on:
   push:
-    branches: [perf/slim-bun]
+    paths:
+      - .devcontainer/Dockerfile
+      - .github/workflows/check.yaml
   pull_request:
     paths:
       - .devcontainer/Dockerfile
@@ -12,13 +14,14 @@ permissions:
 
 jobs:
   test:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     strategy:
       fail-fast: false
       matrix:
         runner: [ubuntu-latest, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build and test both targets
         run: |
           for target in full slim; do
@@ -26,7 +29,7 @@ jobs:
             docker image inspect "$target" --format '{{.Size}}'
             docker run --rm "$target" bun --version
             docker run --rm "$target" bash -ec '
-              bunx --version || test -x /usr/local/bin/bunx
+              test "$(readlink -f /usr/local/bin/bunx)" = "$(command -v bun)"
               node -p process.version
               python3 --version
               git --version
@@ -36,10 +39,11 @@ jobs:
           done
           docker run --rm full bash -ec 'make --version && g++ --version'
           docker run --rm slim bash -ec '! command -v g++'
-      - name: Measure original
-        if: always()
+      - name: Verify changing only Bun reuses the toolchain
         run: |
-          git fetch --depth=1 origin main
-          git show FETCH_HEAD:.devcontainer/Dockerfile > /tmp/original
-          time docker build -f /tmp/original -t original .devcontainer
-          docker image inspect original --format '{{.Size}}'
+          time docker build --build-arg VARIANT=1.3.11 -t pinned .devcontainer
+          test "$(docker run --rm pinned bun --version)" = 1.3.11
+          for image in full pinned; do
+            docker image inspect "$image" --format '{{json .RootFS.Layers}}' | jq '.[:-1]' > "$image.layers"
+          done
+          diff full.layers pinned.layers

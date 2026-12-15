@@ -6,6 +6,7 @@ FROM node:lts-bookworm-slim AS base
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates curl git openssh-client python3 xz-utils \
     && rm -rf /var/lib/apt/lists/* \
+    && ln -s bun /usr/local/bin/bunx \
     && groupmod -n bun node \
     && usermod -l bun -d /home/bun -m -s /bin/bash node
 
@@ -25,9 +26,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends build-essential
     && rm -rf /var/lib/apt/lists/*
 
 FROM base AS slim
-COPY --from=bun /usr/local/bin/bun /usr/local/bin/docker-entrypoint.sh /usr/local/bin/
-RUN ln -s bun /usr/local/bin/bunx
+COPY --link --from=bun /usr/local/bin/bun /usr/local/bin/docker-entrypoint.sh /usr/local/bin/
 
 FROM native AS full
-COPY --from=bun /usr/local/bin/bun /usr/local/bin/docker-entrypoint.sh /usr/local/bin/
-RUN ln -s bun /usr/local/bin/bunx
+COPY --link --from=bun /usr/local/bin/bun /usr/local/bin/docker-entrypoint.sh /usr/local/bin/
