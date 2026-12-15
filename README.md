@@ -1,52 +1,42 @@
-🚀 Bun based Javascript + TypeScript + Node.js + Python Dev Container
----------------------
+# Bun dev container
 
-This repository provides a development environment for [Bun](https://bun.sh/), [nvm](https://github.com/nvm-sh/nvm) and [python3](https://www.python.org/) using Visual Studio Code's [Dev Containers](https://containers.dev/).
+Open the repository in VS Code with Docker and the [Dev Containers extension](https://code.visualstudio.com/docs/devcontainers/containers) installed. Run **Dev Containers: Reopen in Container**. To use this setup in another project, copy the `.devcontainer` directory into its root.
 
-## About Bun
+## Choose an image
 
-Bun is a fast JavaScript all-in-one toolkit designed for developing, testing, running, and bundling JavaScript and TypeScript projects.
-This Dev Container setup streamlines the development process by providing a pre-configured environment.
+Both targets include Bun, bunx, Node.js LTS, nvm, Python 3, Git, SSH and curl. They support Linux on AMD64 and ARM64.
 
-## About nvm
+| Docker target | Use it when | Release tag |
+| --- | --- | --- |
+| `full` (default) | Dependencies need a C or C++ compiler, Make or node-gyp | `<version>` |
+| `slim` | Dependencies are JavaScript, TypeScript or ship compatible prebuilt binaries | `<version>-slim` |
 
-nvm is a version manager for Node.js, allowing you to easily switch between different versions of Node.js.
+For the smaller image, set `build.target` to `"slim"` in [devcontainer.json](.devcontainer/devcontainer.json) and run **Dev Containers: Rebuild Container**. If a package needs to compile native code, switch back to `"full"`.
 
-## About python3
+## Build locally
 
-python3 is a programming language that is used for a wide range of applications, including web development, data analysis, and machine learning.
+Run these commands from the repository root with Docker BuildKit enabled.
 
-## About Dev Containers
+```sh
+docker build --target full -t bun-dev .devcontainer
+docker build --target slim -t bun-dev:slim .devcontainer
+docker run --rm -it -v "$PWD:/workspace" -w /workspace bun-dev:slim bash
+```
 
-Dev Containers are a feature of Visual Studio Code that allows you to create a development environment in a container.
-This Dev Container setup streamlines the development process by providing a pre-configured environment.
+Bun defaults to `latest`. Use `--build-arg VARIANT=1.4.5` or change `build.args.VARIANT` in VS Code to pin a release. Use `--pull` to refresh floating base images.
 
-## Prerequisites
+Node is on PATH even in noninteractive commands. In an interactive root Bash shell, use `nvm install 24` to install another version and `nvm use system` to return to the bundled LTS. In scripts, source `"$NVM_DIR/nvm.sh"` before calling nvm.
 
-Before you begin, make sure you have the following tools installed on your system:
-* [Visual Studio Code](https://code.visualstudio.com/)
-* [Docker](https://www.docker.com/)
-* [Docker Desktop](https://www.docker.com/products/docker-desktop/)
+## Build performance
 
+The image uses Node's Debian slim base. Docker installs development packages before copying Bun from the official Bun image. With the base and build settings unchanged, switching Bun versions replaces only the last layer. The release workflow saves BuildKit caches between runs.
 
-## Easy set up, just drag and drop
+To check local sizes, run `docker image ls bun-dev`. Compare results on the same Docker engine because image stores can report sizes differently.
 
-1. Download compose-dev.yaml file: https://github.com/mentasuave01/devcontainer-bun/releases/download/bun-devContainer/compose-dev.yaml
-2. Copy it into the target repo/folder
-3. Open docker desktop -> Dev Enviroments -> create 
-4. Just point choice source to the repo you uploaded the .yaml file or the local folder it's in
-5. DONE
+## Releases
 
-
-## Additional Information
-
-For more information on Bun, check out the official [Bun documentation](https://bun.sh/docs).
-For more information on nvm, check out the official [nvm documentation](https://github.com/nvm-sh/nvm).
-For more information on python3, check out the official [python3 documentation](https://www.python.org/).
-For more information on Dev Containers, check out the official [Dev Containers documentation](https://code.visualstudio.com/docs/devcontainers/containers).
-
-If you encounter any issues or have questions, please feel free to open an issue in this repository.
+The manual [release workflow](.github/workflows/build.yaml) publishes both targets to GHCR and Docker Hub. Enter a Bun version such as `1.4.5`. Enabling `setLatest` also updates `latest` and `latest-slim`. The workflow updates [compose-dev.yaml](compose-dev.yaml) to the versioned full image after publishing. Older releases may only have the full image.
 
 ## License
 
-This project is licensed under the MIT License.
+[MIT](LICENSE)
