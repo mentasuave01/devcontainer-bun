@@ -2,6 +2,8 @@
 
 [![Publish images](https://github.com/mentasuave01/devcontainer-bun/actions/workflows/build.yaml/badge.svg)](https://github.com/mentasuave01/devcontainer-bun/actions/workflows/build.yaml)
 
+[Latest release](https://github.com/mentasuave01/devcontainer-bun/releases/latest) · [Download Compose for the latest release](https://github.com/mentasuave01/devcontainer-bun/releases/latest/download/compose-dev.yaml)
+
 Run the current full image in your project directory. Use `latest-slim` to skip the compiler toolchain.
 
 ```sh

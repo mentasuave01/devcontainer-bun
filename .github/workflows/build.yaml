@@ -112,3 +112,46 @@ jobs:
               [.manifests[].platform | select(.os == "linux") | .architecture]
               | contains(["amd64", "arm64"])'
           done <<< "$TAGS"
+
+  github-release:
+    needs: [release, publish]
+    if: github.ref == 'refs/heads/main' && needs.release.outputs.latest == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Publish one GitHub release per stable Bun version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          tag="v$VERSION"
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          if grep -Fxq "$tag" <<< "$tags"; then
+            echo "Release $tag already exists. Keeping its notes and assets."
+            exit 0
+          fi
+
+          image="ghcr.io/$GITHUB_REPOSITORY:$VERSION"
+          sed -i "s|:latest$|:$VERSION|" compose-dev.yaml
+          docker compose -f compose-dev.yaml config --images | grep -Fx "$image"
+
+          notes=$(cat <<NOTES
+          [Bun $VERSION](https://github.com/oven-sh/bun/releases/tag/bun-v$VERSION) with Node.js LTS, nvm and Python 3 for Linux AMD64 and ARM64.
+
+          The full image includes the native compiler toolchain. The smaller slim image omits it.
+
+          \`\`\`sh
+          docker pull $GITHUB_REPOSITORY:$VERSION
+          docker pull $GITHUB_REPOSITORY:$VERSION-slim
+          \`\`\`
+
+          Both images are also available from GHCR under \`ghcr.io/$GITHUB_REPOSITORY\`.
+          The attached Compose file uses the full image and mounts the host Docker socket.
+          NOTES
+          )
+          gh release create "$tag" compose-dev.yaml --target "$GITHUB_SHA" \
+            --title "Bun Dev Container $tag" --latest --generate-notes --notes "$notes"
