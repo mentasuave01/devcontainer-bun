@@ -43,15 +43,7 @@ The image uses Node's Debian slim base. Docker installs development packages bef
 
 To check local sizes, run `docker image ls bun-dev`. Compare results on the same Docker engine because image stores can report sizes differently.
 
-## Automatic updates
 
-The [release workflow](.github/workflows/build.yaml) runs daily at 03:17 UTC and when the Dockerfile or release workflow changes on main. It selects the latest stable Bun release, pulls the current Node LTS base and publishes both architectures for both targets to [GHCR](https://github.com/mentasuave01/devcontainer-bun/pkgs/container/devcontainer-bun) and [Docker Hub](https://hub.docker.com/r/mentasuave01/devcontainer-bun). Sunday builds refresh Debian packages without using the layer cache.
-
-[Compose](compose-dev.yaml) pulls the current full image on `docker compose -f compose-dev.yaml up -d`. Existing running containers keep their installed versions until recreated. For local Dockerfile builds, rebuild with `--pull` to refresh the base images.
-
-Version tags such as `1.4.5` and `1.4.5-slim` pin Bun. Their other packages can change on rebuild. Pin the image digest for a fully reproducible environment.
-
-To republish manually, open **Actions → Publish Bun dev containers → Run workflow**. Leave the version blank for the current stable release. To rebuild an older release, enter its version and disable **setLatest**.
 
 ## License
 
